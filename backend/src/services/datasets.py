@@ -14,8 +14,10 @@ def prepare(data):
         raise Problem(422, "invalid_observations", str(error)) from None
     if len(rows) < MIN_ROWS:
         raise Problem(422, "insufficient_rows", f"This project requires at least {MIN_ROWS} observations.")
+    # 乱序导入同一批片号仍是同一批数据：按片号排序后再计算内容指纹。
+    ordered = sorted(rows, key=lambda row: row["id"])
     checksum = hashlib.sha256(
-        json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(),
+        json.dumps(ordered, sort_keys=True, separators=(",", ":"), allow_nan=False).encode(),
     ).hexdigest()
     return rows, checksum
 

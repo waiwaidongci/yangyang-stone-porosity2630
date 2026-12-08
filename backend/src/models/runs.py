@@ -1,22 +1,33 @@
 from uuid import uuid4
 
+from psycopg import errors
 from psycopg.types.json import Jsonb
 
 
 SUMMARY = "id, dataset_id, parameters, state, attempts, created_at, finished_at, failure"
 
 
-def enqueue(conn, data, actor, key):
+def enqueue(conn, data, actor, key, fingerprint):
     params = Jsonb(data.parameters.model_dump())
-    created = conn.execute(
-        f"""INSERT INTO runs(id,dataset_id,parameters,created_by,request_key)
-        VALUES (%s,%s,%s,%s,%s) ON CONFLICT(created_by,request_key) DO NOTHING RETURNING {SUMMARY}""",
-        (uuid4(), data.dataset_id, params, actor, key),
-    ).fetchone()
+    try:
+        # Savepoint so a concurrent fingerprint winner does not poison the transaction.
+        with conn.transaction():
+            created = conn.execute(
+                f"""INSERT INTO runs(id,dataset_id,parameters,created_by,request_key,request_fingerprint)
+                VALUES (%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (created_by,request_key) DO NOTHING RETURNING {SUMMARY}""",
+                (uuid4(), data.dataset_id, params, actor, key, fingerprint),
+            ).fetchone()
+    except errors.UniqueViolation:
+        created = None
     if created:
         return created, True
     existing = conn.execute(
-        f"SELECT {SUMMARY} FROM runs WHERE created_by=%s AND request_key=%s", (actor, key),
+        f"""SELECT {SUMMARY} FROM runs
+        WHERE (created_by=%s AND request_key=%s)
+           OR (dataset_id=%s AND request_fingerprint=%s)
+        ORDER BY created_at, id LIMIT 1""",
+        (actor, key, data.dataset_id, fingerprint),
     ).fetchone()
     return existing, False
 

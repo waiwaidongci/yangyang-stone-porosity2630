@@ -27,5 +27,13 @@ def decide(run_id, actor_id, data):
         if data.verdict == Verdict.APPROVE and not run["report"]["handoff"]["eligible"]:
             raise Problem(409, "gate_not_met", "The reported value did not meet the handoff rule.")
         review = reviews.create(conn, run_id, actor_id, data)
-        audit.record(conn, actor_id, "review.finalized", run_id, {"verdict": data.verdict.value})
+        audit.record(
+            conn, actor_id, "review.finalized", run_id,
+            {
+                "verdict": data.verdict.value,
+                # 交班可回读本次复核采用的判定依据，包括删失处理与计分口径。
+                "decision_basis": run["report"]["handoff"]["basis"],
+                "censored_ids": run["report"]["handoff"]["censoring"]["ids"],
+            },
+        )
         return review

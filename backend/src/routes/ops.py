@@ -30,6 +30,8 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": decision.RULE,
+        "censoring": decision.CENSORING,
+        "reading_cap_pct": contract.READING_CAP_PCT,
     }
 
 

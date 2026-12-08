@@ -14,6 +14,10 @@ MIN_ROWS = 35
 
 
 PRIMARY_OUTPUT = 'estimated_porosity_pct'
+# 天平的显示量程止于 55。读数正好落在量程顶时，真实孔隙率只会更高，属于右删失观测。
+READING_CAP_PCT = 55.0
+CENSORED_READING = 'at_cap'
+OBSERVED_READING = 'observed'
 
 
 class Observation(BaseModel):
@@ -23,7 +27,8 @@ class Observation(BaseModel):
     echo_speed: float = Field(ge=500, le=7500)
     capillary_rate: float = Field(ge=0, le=12)
     fissure_mm: float = Field(ge=0, le=2)
-    porosity_pct: float = Field(ge=0, le=55)
+    # 55 是量程顶，不是真值上限；超过量程的真实孔隙率会以 55 的读数入库。
+    porosity_pct: float = Field(ge=0, le=READING_CAP_PCT)
 
 
 class Parameters(BaseModel):

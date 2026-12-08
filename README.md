@@ -49,11 +49,11 @@ curl --fail http://127.0.0.1:18262/api/workflow
 
 1. 分析员在 08:30 从 `POST /api/auth/login` 获得令牌。
 2. 值班员通过 `GET /api/stone-coupon-probes` 定位 `limestone-coupon-a23.csv`。自有批次通过 `POST /api/stone-coupon-probes` 以名称和 JSON 行导入。CSV 文件通过 `POST /api/stone-coupon-probes/csv?name=<文件名>` 上传，请求类型为 `text/csv`。
-3. 通过 `POST /api/runs` 提交 `dataset_id` 及可选 `parameters`。重复请求复用 `Idempotency-Key`。
-4. 运行从 `queued` 进入 `running`，最终保存 `succeeded` 或 `failed`。使用 `GET /api/runs/{id}` 获取结果。通过 `GET /api/runs/{id}/triage` 分页取得待复核项。
-5. 审核员检查 折外堆叠回归 指标 `holdout_mae`。门槛为 ≤ 3.5，低质量输出只能拒绝。
-6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。
-7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。
+3. 通过 `POST /api/runs` 提交 `dataset_id` 及可选 `parameters`。重复请求复用 `Idempotency-Key`；同一批次加同一参数只对应一张计算单据，即使换用其他键或由他人重跑，也返回既有单据而不新增记录。
+4. 运行从 `queued` 进入 `running`，最终保存 `succeeded` 或 `failed`。使用 `GET /api/runs/{id}` 获取结果。通过 `GET /api/runs/{id}/triage` 分页取得待复核项。整批每片都有估值与去向，不只留出集。
+5. 审核员检查 折外堆叠回归 指标 `holdout_mae`。门槛为 ≤ 3.5，低质量输出只能拒绝。读数停在 55 量程顶的高孔隙片属于右删失观测：它们不参与 `holdout_mae` 计分，不会被当作零误差，固定转 `repeat_capillary_measurement` 复测复核，不进入饱水岗放行；其余样片照常分流。
+6. 审核员向 `PUT /api/runs/{id}/review` 写入 `approve` 或 `reject` 及说明。审计事件回读本次采用的判定依据 `decision_basis`（计分口径、量程顶与删失片数量）。
+7. 下游从 `GET /api/runs/{id}/release` 取带输入 SHA-256 的发布清单，并从同前缀的 `release.csv` 获取观测级或特征级交付。发布清单与 `work-plan` 均返回 `decision_basis` 与 `repeat_total`/`censored_ids`；`mode=review|routine` 分页不含删失片。
 
 登录请求样例
 
@@ -79,9 +79,9 @@ curl --fail http://127.0.0.1:18262/api/auth/login \
 | `echo_speed` | 500–7500 |
 | `capillary_rate` | 0–12 |
 | `fissure_mm` | 0–2 |
-| `porosity_pct` | 0–55 |
+| `porosity_pct` | 0–55（55 为量程顶，读数等于 55 视为右删失高孔隙片） |
 
-调优字段为 `meta_alpha`。可查阅 `backend/src/domain/algorithm.py` 中的拟合、指标和导出字段。`fixture.py` 固定模拟数据随机种子，作业保存输入哈希及算法参数。演示数据用于验证代码和交接流程，门槛为该模拟团队的验收设置。
+调优字段为 `meta_alpha`。可查阅 `backend/src/domain/algorithm.py` 中的拟合、指标和导出字段。`fixture.py` 固定模拟数据随机种子，作业保存输入哈希及算法参数。演示数据用于验证代码和交接流程，门槛为该模拟团队的验收设置。高孔隙复核口径另见 `backend/src/domain/decision.py`：删失片只给下界估计，不参与门槛计分，整批每片仍保留片号与去向。`backend/tests/` 覆盖高孔隙复核、乱序导入与整批完整性。
 
 ## 源码
 

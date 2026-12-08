@@ -24,12 +24,18 @@ def process_one():
         records = result["records"]
         if not records or any(set(record) != set(records[0]) for record in records):
             raise ValueError("Calculation returned inconsistent output rows.")
+        # 整批每片都要有记录：片号集合必须与导入时完全一致，乱序导入也不丢片。
+        expected = {row["id"] for row in dataset["rows"]}
+        if {record["id"] for record in records} != expected:
+            raise ValueError("Every imported coupon must receive an estimate and a disposition.")
+        handoff = decision.handoff(result)
         report = {
             "dataset_sha256": dataset["checksum"],
             "observations": dataset["row_count"],
             "metrics": result["metrics"],
             "diagnostics": result["diagnostics"],
-            "handoff": decision.handoff(result),
+            "handoff": handoff,
+            "decision_basis": handoff["basis"],
             "artifact": {"columns": list(records[0]), "records": records},
         }
         json.dumps(report, allow_nan=False)
